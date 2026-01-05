@@ -100,20 +100,53 @@ elif role == "user":
 
 **Our provider uses**: Responses API exclusively (for reasoning support)
 
+## Research Findings: Chat Completions vs Responses API
+
+**All vLLM vision examples use Chat Completions API:**
+
+From official vLLM examples (`openai_chat_completion_client_for_multimodal.py`):
+```python
+chat_completion = client.chat.completions.create(  # ← Chat Completions API
+    messages=[{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "What's in this image?"},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_base64}"}}
+        ]
+    }],
+    model=model
+)
+```
+
+**Vision support is documented for**:
+- ✅ `/v1/chat/completions` endpoint - Full multimodal support
+- ❌ `/v1/responses` endpoint - No vision support documented or working
+
+**Our vLLM provider**:
+- Uses Responses API exclusively (`client.responses.create()`)
+- Purpose: Reasoning support for gpt-oss models
+- Would need major refactor to support Chat Completions for vision
+
+## Root Cause
+
+**This is NOT a model issue** - Qwen2-VL works fine in vLLM
+**This IS an API endpoint issue** - Vision only supported in Chat Completions, not Responses
+
+The model's "I can't see images" response confirms it's receiving the request via Responses API path which doesn't process multimodal content.
+
 ## Recommendation
 
-**SKIP vLLM image support** because:
+**SKIP vLLM image support in current provider** because:
 
-1. ❌ **API incompatibility confirmed** - Real testing shows Responses API doesn't support vision in OpenAI-compatible format
-2. ❌ **Different schema** - vLLM requires different parameters (e.g., mandatory `detail` field)
-3. ❌ **Vision not functional** - Even with correct format, model can't process images in Responses API
-4. ❌ **Wrong endpoint** - Vision works in Chat Completions API, not Responses API
-5. ❌ **Major refactor needed** - Would require switching to Chat Completions API or supporting both
+1. ❌ **Wrong API endpoint** - Provider uses Responses API, vision only in Chat Completions
+2. ❌ **Major architectural change** - Would need to support both APIs or switch entirely
+3. ❌ **Provider purpose** - Built for Responses API reasoning features, not vision
+4. ❌ **Complexity** - Supporting two different APIs in one provider violates simplicity
 
-**Alternative path**: If vision support is needed for vLLM:
-- Create separate vLLM Chat Completions provider (not Responses API)
-- Or wait for vLLM to add vision support to Responses API
-- Or use vLLM's native Chat Completions endpoint instead
+**Alternative paths if vision needed**:
+1. **Create separate vLLM Chat Completions provider** - Clean separation, different use case
+2. **Wait for vLLM** to add vision support to Responses API (uncertain timeline)
+3. **Use Chat Completions endpoint directly** - Bypass Amplifier provider for vision tasks
 
 ## Comparison to Other Providers
 
